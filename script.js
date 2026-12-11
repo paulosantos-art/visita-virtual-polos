@@ -823,6 +823,11 @@ async function salvarConfiguracaoDoPolo(nomePolo, index) {
         atualizadoEm: new Date().toISOString()
     };
 
+    // Data da visita: fica a do primeiro salvamento (editar depois não muda o período no Dashboard).
+    // Polos salvos antes deste campo existir usam a data da última alteração que já tinham.
+    const salvoAntes = cachePolosFirebase[chavePolo];
+    payload.visitadoEm = (salvoAntes && (salvoAntes.visitadoEm || salvoAntes.atualizadoEm)) || payload.atualizadoEm;
+
     // 1. Salva no Firebase Realtime Database
   
 if (!window.database) {

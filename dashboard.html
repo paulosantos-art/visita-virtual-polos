@@ -85,7 +85,7 @@
                     </div>
                     <div>
                         <h1 id="page-title">Dashboard dos Polos</h1>
-                        <p id="page-subtitle" class="page-subtitle">Distribuição geográfica e números da rede de polos</p>
+                        <p id="page-subtitle" class="page-subtitle">Visitas realizadas aos polos por região e estado</p>
                     </div>
                 </div>
                 <div class="brand-logo-wrapper">
@@ -115,47 +115,64 @@
                             <option value="">Todos os Estados</option>
                         </select>
                     </div>
+
+                    <div class="filter-block">
+                        <label for="filtroPeriodo" class="filter-label">Período</label>
+                        <select id="filtroPeriodo" class="filter-select">
+                            <option value="todos">Todo o período</option>
+                            <option value="7d">Últimos 7 dias</option>
+                            <option value="30d">Últimos 30 dias</option>
+                            <option value="mes">Este mês</option>
+                            <option value="mes-anterior">Mês passado</option>
+                            <option value="3m">Últimos 3 meses</option>
+                            <option value="ano">Este ano</option>
+                            <option value="personalizado">Personalizado...</option>
+                        </select>
+                    </div>
+
+                    <!-- Aparece só quando o período é "Personalizado" -->
+                    <div id="periodoPersonalizado" class="periodo-personalizado" hidden>
+                        <label>De <input type="date" id="periodoDe" class="filter-select"></label>
+                        <label>Até <input type="date" id="periodoAte" class="filter-select"></label>
+                    </div>
                 </div>
 
                 <!-- Grid com Mapa e Gráfico -->
                 <section class="analytics-grid">
                     <div class="analytics-card">
                         <div class="analytics-card-header">
-                            <h3><i class="fa-solid fa-map-location-dot"></i> Distribuição por Estados</h3>
-                            <span class="count-badge">Clique em um estado para filtrar</span>
+                            <h3><i class="fa-solid fa-map-location-dot"></i> Polos Visitados por Estado</h3>
+                            <span id="resumoMapa" class="count-badge" title="Clique em um estado para filtrar; clique de novo para limpar">Carregando...</span>
                         </div>
                         <div id="mapaPolos" class="map-container"></div>
                     </div>
 
                     <div class="analytics-card">
                         <div class="analytics-card-header">
-                            <h3><i class="fa-solid fa-chart-column"></i> Quantidade de Polos por Região</h3>
+                            <h3><i class="fa-solid fa-chart-column"></i> Polos Visitados por Região</h3>
                         </div>
-                        <div class="chart-container">
+                        <p id="resumoPeriodo" class="resumo-periodo"></p>
+                        <div class="chart-container chart-periodo">
                             <canvas id="graficoRegioes"></canvas>
                         </div>
                     </div>
                 </section>
 
-                <!-- LISTA DE POLOS DETALHADOS -->
+                <!-- POLOS DETALHADOS: os mesmos polos do mapa e do gráfico -->
                 <section class="analytics-card table-section">
                     <div class="analytics-card-header">
                         <h3><i class="fa-solid fa-list-ul"></i> Polos Detalhados</h3>
-                        <span id="totalPolosBadge" class="count-badge">0 Polos</span>
+                        <span id="totalPolosBadge" class="count-badge">Carregando...</span>
                     </div>
                     <div class="table-responsive-container">
-                        <table class="data-table">
+                        <table class="data-table tabela-polos-visitados">
                             <thead>
-                                <tr id="cabecalhoTabela">
-                                    <!-- Preenchido via script -->
+                                <tr>
+                                    <th>Polo</th>
                                 </tr>
                             </thead>
                             <tbody id="corpoTabela">
-                                <tr>
-                                    <td class="empty-state">
-                                        Carregando registros de polos...
-                                    </td>
-                                </tr>
+                                <tr><td class="empty-state">Carregando visitas...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -168,6 +185,8 @@
     <!-- Login obrigatório (Firebase Authentication) -->
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <!-- Banco de dados: de onde vêm as visitas registradas -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
     <script src="firebase-config.js"></script>
     <script src="auth.js"></script>
 

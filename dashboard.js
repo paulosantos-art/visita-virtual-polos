@@ -11,6 +11,17 @@ let DADOS_PLANILHA_ORIGINAL = [];
 let COLUNAS_INDICES = { nome: -1, regiao: -1, estado: -1 };
 let mapaLeafletInstancia = null; // Guarda referência do Leaflet para re-uso/destruição correta
 
+// Planilha "Relatórios": cada visita registrada com a Data/Hora em que foi feita
+const RELATORIOS_SHEET_ID = '1_8l39f0R50RvmeFiSqd3_lXwWaVN_YipF-JHZe-hVEc';
+const RELATORIOS_CSV_URL = `https://docs.google.com/spreadsheets/d/${RELATORIOS_SHEET_ID}/export?format=csv&gid=0`;
+let DATAS_VISITAS_POR_NOME = {};   // nome do polo normalizado -> data da primeira visita
+let DATAS_VISITAS_POR_CODIGO = {}; // código [1234] do polo -> data da primeira visita
+let relatoriosCarregados = false;
+
+// Visitas registradas na Lista de Polos (Firebase, nó "polos"), atualizadas em tempo real
+let VISITAS_POLOS = {};
+let visitasCarregadas = false;
+
 // Coordenadas geográficas dos estados para plotagem no mapa Leaflet
 const coordenadasEstados = {
     'AC': [-9.02, -70.81], 'AL': [-9.57, -36.78], 'AP': [1.41, -51.77],
@@ -31,6 +42,8 @@ const coordenadasEstados = {
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
     carregarDadosDashboard();
+    carregarRelatoriosVisitas();
+    carregarVisitas();
     configurarOuvintesFiltros();
     
     // Configura o botão de logout
@@ -83,12 +96,161 @@ async function carregarDadosDashboard() {
         // Popula inteligentemente os seletores com base na carga inicial de dados
         atualizarFiltroRegioes();
         atualizarFiltroEstados();
-        montarCabecalhoTabela();
         processarEFiltarDados();
 
     } catch (erro) {
         console.error('Erro ao processar dados do dashboard unificado:', erro);
     }
+}
+
+// Escuta o banco: quando alguém salva uma visita na Lista de Polos, o Dashboard atualiza sozinho
+function carregarVisitas() {
+    if (!window.database) {
+        console.error('Firebase Realtime Database não inicializado: o Dashboard não consegue ler as visitas.');
+        return;
+    }
+    window.database.ref('polos').on('value', snapshot => {
+        VISITAS_POLOS = snapshot.val() || {};
+        visitasCarregadas = true;
+        if (DADOS_PLANILHA_ORIGINAL.length) processarEFiltarDados();
+    }, erro => console.error('Erro ao ler as visitas do Firebase:', erro));
+}
+
+// Mesma chave usada pela Lista de Polos para salvar cada polo no Firebase
+function chavePoloFirebase(nomePolo) {
+    return String(nomePolo || '').trim().replace(/[.#$\[\]\/]/g, '_').trim();
+}
+
+// Mesma regra da Lista de Polos: visitado = tem anotação ou algum ambiente marcado
+function dadosDaVisita(nomePolo) {
+    const dados = VISITAS_POLOS[chavePoloFirebase(nomePolo)];
+    if (!dados) return null;
+    const temTexto = dados.anotacoes && String(dados.anotacoes).trim() !== '';
+    const temAmbiente = dados.recepcao || dados.coordenacao || dados.estudos || dados.informatica || dados.especializado || dados.outros;
+    return (temTexto || temAmbiente) ? dados : null;
+}
+
+// Data salva pelo sistema (usada só se o polo não estiver na planilha de Relatórios)
+function dataDaVisita(dados) {
+    const texto = dados.visitadoEm || dados.atualizadoEm;
+    const data = texto ? new Date(texto) : null;
+    return data && !isNaN(data) ? data : null;
+}
+
+// Nome do polo sem acento, em minúsculas e sem espaços duplicados (as duas planilhas variam nisso)
+function normalizarNomePolo(nome) {
+    return String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function codigoDoPolo(nome) {
+    const encontrado = String(nome || '').match(/\[(\d+)\]/);
+    return encontrado ? encontrado[1] : '';
+}
+
+// "29/07/2026, 10:44:42" -> Date
+function lerDataHoraBR(texto) {
+    const p = String(texto || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\D+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (!p) return null;
+    const data = new Date(+p[3], +p[2] - 1, +p[1], +(p[4] || 0), +(p[5] || 0), +(p[6] || 0));
+    return isNaN(data) ? null : data;
+}
+
+// Lê a planilha de Relatórios e guarda a data da PRIMEIRA visita de cada polo
+async function carregarRelatoriosVisitas() {
+    try {
+        const resposta = await fetch(RELATORIOS_CSV_URL);
+        if (!resposta.ok) throw new Error(`Erro na requisição: ${resposta.status}`);
+        const linhas = csvParaArray(await resposta.text());
+
+        // O cabeçalho não fica na primeira linha (acima dele há um link), então procura a linha com "Data" e "Polo"
+        const normalizar = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+        const indiceCabecalho = linhas.findIndex(l => l.some(c => normalizar(c).startsWith('data')) && l.some(c => normalizar(c) === 'polo'));
+        if (indiceCabecalho === -1) throw new Error('Cabeçalho (Data/Hora e Polo) não encontrado na planilha de Relatórios.');
+
+        const cabecalho = linhas[indiceCabecalho].map(normalizar);
+        const idxData = cabecalho.findIndex(c => c.startsWith('data'));
+        const idxPolo = cabecalho.findIndex(c => c === 'polo');
+
+        const porNome = {}, porCodigo = {};
+        const guardarMaisAntiga = (mapa, chave, data) => {
+            if (chave && (!mapa[chave] || data < mapa[chave])) mapa[chave] = data;
+        };
+
+        linhas.slice(indiceCabecalho + 1).forEach(linha => {
+            const nome = linha[idxPolo];
+            const data = lerDataHoraBR(linha[idxData]);
+            if (!nome || !nome.trim() || !data) return;
+            guardarMaisAntiga(porNome, normalizarNomePolo(nome), data);
+            guardarMaisAntiga(porCodigo, codigoDoPolo(nome), data);
+        });
+
+        DATAS_VISITAS_POR_NOME = porNome;
+        DATAS_VISITAS_POR_CODIGO = porCodigo;
+    } catch (erro) {
+        console.error('Erro ao carregar a planilha de Relatórios (datas das visitas):', erro);
+    } finally {
+        relatoriosCarregados = true;
+        if (DADOS_PLANILHA_ORIGINAL.length) processarEFiltarDados();
+    }
+}
+
+// Visita do polo: data vem da planilha de Relatórios; se o polo só foi salvo no sistema, usa a data do sistema.
+// Retorna null se o polo não foi visitado.
+function infoVisita(nomePolo) {
+    const dataPlanilha = DATAS_VISITAS_POR_NOME[normalizarNomePolo(nomePolo)]
+        || DATAS_VISITAS_POR_CODIGO[codigoDoPolo(nomePolo)];
+    if (dataPlanilha) return { data: dataPlanilha };
+
+    const dadosSistema = dadosDaVisita(nomePolo);
+    return dadosSistema ? { data: dataDaVisita(dadosSistema) } : null;
+}
+
+// ==========================================
+// PERÍODO DO GRÁFICO DE REGIÕES
+// ==========================================
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+function intervaloDoPeriodo() {
+    const periodo = document.getElementById('filtroPeriodo')?.value || 'todos';
+    const agora = new Date();
+    const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+    let inicio = null, fim = null;
+
+    switch (periodo) {
+        case '7d': inicio = new Date(hoje.getTime() - 6 * DIA_MS); break;
+        case '30d': inicio = new Date(hoje.getTime() - 29 * DIA_MS); break;
+        case 'mes': inicio = new Date(agora.getFullYear(), agora.getMonth(), 1); break;
+        case 'mes-anterior':
+            inicio = new Date(agora.getFullYear(), agora.getMonth() - 1, 1);
+            fim = new Date(agora.getFullYear(), agora.getMonth(), 1);
+            break;
+        case '3m': inicio = new Date(agora.getFullYear(), agora.getMonth() - 3, agora.getDate()); break;
+        case 'ano': inicio = new Date(agora.getFullYear(), 0, 1); break;
+        case 'personalizado': {
+            const de = document.getElementById('periodoDe')?.value;
+            const ate = document.getElementById('periodoAte')?.value;
+            if (de) inicio = new Date(`${de}T00:00:00`);
+            if (ate) fim = new Date(new Date(`${ate}T00:00:00`).getTime() + DIA_MS);
+            break;
+        }
+    }
+    return { ativo: !!(inicio || fim), inicio, fim }; // fim é exclusivo
+}
+
+function dentroDoPeriodo(data, intervalo) {
+    if (!intervalo.ativo) return true;
+    if (!data) return false; // sem data não dá para saber se foi no período
+    return (!intervalo.inicio || data >= intervalo.inicio) && (!intervalo.fim || data < intervalo.fim);
+}
+
+function textoDoPeriodo(intervalo) {
+    const select = document.getElementById('filtroPeriodo');
+    if (!intervalo.ativo) return 'em todo o período';
+    if (select && select.value !== 'personalizado') return `— ${select.options[select.selectedIndex].text.toLowerCase()}`;
+    const fmt = d => d.toLocaleDateString('pt-BR');
+    if (intervalo.inicio && intervalo.fim) return `de ${fmt(intervalo.inicio)} a ${fmt(new Date(intervalo.fim.getTime() - DIA_MS))}`;
+    if (intervalo.inicio) return `a partir de ${fmt(intervalo.inicio)}`;
+    return `até ${fmt(new Date(intervalo.fim.getTime() - DIA_MS))}`;
 }
 
 
@@ -106,6 +268,16 @@ function configurarOuvintesFiltros() {
     document.getElementById('filtroEstado')?.addEventListener('change', () => {
         atualizarFiltroRegioes();
         processarEFiltarDados();
+    });
+
+    // Período do gráfico de regiões ("Personalizado" mostra os campos De / Até)
+    document.getElementById('filtroPeriodo')?.addEventListener('change', event => {
+        const personalizado = document.getElementById('periodoPersonalizado');
+        if (personalizado) personalizado.hidden = event.target.value !== 'personalizado';
+        processarEFiltarDados();
+    });
+    ['periodoDe', 'periodoAte'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', processarEFiltarDados);
     });
 }
 
@@ -205,89 +377,106 @@ function atualizarFiltroEstados() {
 
 
 // ==========================================
-// 9. MONTAGEM DA ESTRUTURA VISUAL DA TABELA (CABEÇALHO)
-// ==========================================
-function montarCabecalhoTabela() {
-    const tr = document.getElementById('cabecalhoTabela');
-    if (!tr) return;
-    tr.innerHTML = '';
-    
-    const colunasExibidas = ["Nome", "Região", "Estado"];
-    
-    colunasExibidas.forEach(nomeCol => {
-        const th = document.createElement('th');
-        th.className = "fw-semibold py-2";
-        th.textContent = nomeCol;
-        tr.appendChild(th);
-    });
-}
-
-
-// ==========================================
-// 10. CÁLCULO, FILTRAGEM TOTAL E RENDERIZAÇÃO DOS COMPONENTES
+// 10. CÁLCULO DAS VISITAS E RENDERIZAÇÃO DO MAPA, DO GRÁFICO E DA TABELA
+// Os três mostram os mesmos polos: visitados, dentro da região, do estado e do período escolhidos
 // ==========================================
 function processarEFiltarDados() {
     const valorFiltroRegiao = document.getElementById('filtroRegiao')?.value || "";
     const valorFiltroEstado = document.getElementById('filtroEstado')?.value || "";
+    const intervalo = intervaloDoPeriodo();
 
-    const contagemEstados = Object.keys(coordenadasEstados).reduce((acc, uf) => { acc[uf] = 0; return acc; }, {});
-    const contagemRegioes = { 'Norte': 0, 'Nordeste': 0, 'Centro-Oeste': 0, 'Sudeste': 0, 'Sul': 0, 'Estrangeiro': 0 };
-    
-    const tbody = document.getElementById('corpoTabela');
-    if (tbody) tbody.innerHTML = '';
+    const zerado = chaves => chaves.reduce((acc, chave) => { acc[chave] = 0; return acc; }, {});
+    const nomesRegioes = ['Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul', 'Estrangeiro'];
 
-    let linhasFiltradasParaTabela = 0;
+    const visitadosPorEstado = zerado(Object.keys(coordenadasEstados));
+    const totalPorEstado = zerado(Object.keys(coordenadasEstados));
+    const visitadosPorRegiao = zerado(nomesRegioes);
+    const totalPorRegiao = zerado(nomesRegioes);
+    const polosDaTabela = [];
+    let totalPolos = 0, visitadosNoPeriodo = 0;
 
     for (let i = 1; i < DADOS_PLANILHA_ORIGINAL.length; i++) {
-        const ChatLinha = DADOS_PLANILHA_ORIGINAL[i];
-        if (!ChatLinha || ChatLinha.length === 0 || (ChatLinha.length === 1 && ChatLinha[0] === "")) continue;
+        const linha = DADOS_PLANILHA_ORIGINAL[i];
+        if (!linha || linha.length === 0 || (linha.length === 1 && linha[0] === "")) continue;
 
-        const valorNome = COLUNAS_INDICES.nome !== -1 ? ChatLinha[COLUNAS_INDICES.nome] || "" : "";
-        const valorRegiao = COLUNAS_INDICES.regiao !== -1 ? ChatLinha[COLUNAS_INDICES.regiao] || "" : "";
-        const valorEstado = COLUNAS_INDICES.estado !== -1 ? ChatLinha[COLUNAS_INDICES.estado] || "" : "";
+        const valorNome = COLUNAS_INDICES.nome !== -1 ? linha[COLUNAS_INDICES.nome] || "" : "";
+        const valorRegiao = COLUNAS_INDICES.regiao !== -1 ? linha[COLUNAS_INDICES.regiao] || "" : "";
+        const valorEstado = COLUNAS_INDICES.estado !== -1 ? linha[COLUNAS_INDICES.estado] || "" : "";
 
         const estadoFormatado = mapearNomeEstado(valorEstado);
         const regiaoFormatada = mapearNomeRegiao(valorRegiao);
 
         const atendeRegiao = valorFiltroRegiao === "" || regiaoFormatada === valorFiltroRegiao;
         const atendeEstado = valorFiltroEstado === "" || estadoFormatado === valorFiltroEstado;
+        if (!atendeRegiao || !atendeEstado) continue;
 
-        if (atendeRegiao && atendeEstado) {
-            if (contagemEstados[estadoFormatado] !== undefined) contagemEstados[estadoFormatado]++;
-            if (contagemRegioes[regiaoFormatada] !== undefined) contagemRegioes[regiaoFormatada]++;
+        totalPolos++;
+        if (totalPorEstado[estadoFormatado] !== undefined) totalPorEstado[estadoFormatado]++;
+        if (totalPorRegiao[regiaoFormatada] !== undefined) totalPorRegiao[regiaoFormatada]++;
 
-            if (tbody) {
-                const tr = document.createElement('tr');
-                
-                const dadosExibicao = [
-                    valorNome.replace(/^"|"$/g, '').trim(),
-                    valorRegiao.replace(/^"|"$/g, '').trim(),
-                    estadoFormatado
-                ];
+        const visita = infoVisita(valorNome);
+        if (!visita || !dentroDoPeriodo(visita.data, intervalo)) continue;
 
-                dadosExibicao.forEach(texto => {
-                    const td = document.createElement('td');
-                    td.className = "py-2 text-truncate";
-                    td.style.maxWidth = "220px";
-                    td.textContent = texto;
-                    tr.appendChild(td);
-                });
-
-                tbody.appendChild(tr);
-            }
-            linhasFiltradasParaTabela++;
-        }
+        visitadosNoPeriodo++;
+        if (visitadosPorEstado[estadoFormatado] !== undefined) visitadosPorEstado[estadoFormatado]++;
+        if (visitadosPorRegiao[regiaoFormatada] !== undefined) visitadosPorRegiao[regiaoFormatada]++;
+        polosDaTabela.push({
+            nome: valorNome.replace(/\s+/g, ' ').trim(),
+            regiao: regiaoFormatada,
+            estado: estadoFormatado,
+            data: visita.data
+        });
     }
 
-    if (linhasFiltradasParaTabela === 0 && tbody) {
-        tbody.innerHTML = `<tr><td colspan="3" class="text-center py-4 text-muted">Nenhum polo encontrado para os filtros selecionados.</td></tr>`;
+    const carregando = !relatoriosCarregados;
+    const textoVisitados = `${visitadosNoPeriodo} ${visitadosNoPeriodo === 1 ? 'polo visitado' : 'polos visitados'}`;
+
+    const resumoMapa = document.getElementById('resumoMapa');
+    if (resumoMapa) {
+        resumoMapa.textContent = carregando ? 'Carregando visitas...' : `${visitadosNoPeriodo} de ${totalPolos} polos visitados`;
     }
 
-    const badge = document.getElementById('totalPolosBadge');
-    if (badge) badge.textContent = `${linhasFiltradasParaTabela} Polos`;
+    const resumoPeriodo = document.getElementById('resumoPeriodo');
+    if (resumoPeriodo) {
+        resumoPeriodo.innerHTML = carregando
+            ? 'Carregando visitas...'
+            : `<strong>${visitadosNoPeriodo}</strong> ${visitadosNoPeriodo === 1 ? 'polo visitado' : 'polos visitados'} ${textoDoPeriodo(intervalo)}`;
+    }
 
-    inicializarGrafico(contagemRegioes);
-    inicializarMapa(contagemEstados);
+    const badgeTabela = document.getElementById('totalPolosBadge');
+    if (badgeTabela) badgeTabela.textContent = carregando ? 'Carregando...' : textoVisitados;
+
+    inicializarGrafico(visitadosPorRegiao, totalPorRegiao);
+    inicializarMapa(visitadosPorEstado, totalPorEstado);
+    renderizarTabelaPolos(polosDaTabela, carregando);
+}
+
+// Tabela "Polos Detalhados": os mesmos polos do mapa e do gráfico, da visita mais recente para a mais antiga
+function renderizarTabelaPolos(polos, carregando) {
+    const tbody = document.getElementById('corpoTabela');
+    if (!tbody) return;
+
+    if (carregando) {
+        tbody.innerHTML = '<tr><td class="empty-state">Carregando visitas...</td></tr>';
+        return;
+    }
+    if (!polos.length) {
+        tbody.innerHTML = '<tr><td class="empty-state">Nenhum polo visitado para os filtros selecionados.</td></tr>';
+        return;
+    }
+
+    polos.sort((a, b) => (b.data ? b.data.getTime() : 0) - (a.data ? a.data.getTime() : 0) || a.nome.localeCompare(b.nome));
+
+    tbody.innerHTML = '';
+    polos.forEach(polo => {
+        const tr = document.createElement('tr');
+        [polo.nome].forEach(texto => {
+            const td = document.createElement('td');
+            td.textContent = texto;
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
 }
 
 
@@ -355,15 +544,19 @@ function csvParaArray(textoCsv) {
 // ==========================================
 // 14. MONTAGEM E REDESENHO DO GRÁFICO (CHART.JS)
 // ==========================================
-function inicializarGrafico(dados) {
+// visitados: polos visitados no período, por região; totais: todos os polos da região
+function inicializarGrafico(visitados, totais) {
     const canvasElement = document.getElementById('graficoRegioes');
     if (!canvasElement) return;
 
     const ctx = canvasElement.getContext('2d');
-    const regioesOrdenadas = Object.entries(dados).filter(([_, total]) => total > 0).sort((a, b) => b[1] - a[1]);
-    
-    const labels = regioesOrdenadas.map(item => item[0]);
-    const valores = regioesOrdenadas.map(item => item[1]);
+    // Mostra toda região que tem polos (mesmo com 0 visitas no período), da mais visitada para a menos
+    const regioesOrdenadas = Object.keys(totais)
+        .filter(regiao => totais[regiao] > 0)
+        .sort((a, b) => visitados[b] - visitados[a] || totais[b] - totais[a]);
+
+    const labels = regioesOrdenadas;
+    const valores = regioesOrdenadas.map(regiao => visitados[regiao]);
 
     if (window.meuGrafico) window.meuGrafico.destroy();
 
@@ -372,7 +565,7 @@ function inicializarGrafico(dados) {
         data: {
             labels: labels,
             datasets: [{
-                label: 'Quantidade de Polos',
+                label: 'Polos visitados',
                 data: valores,
                 backgroundColor: '#2563eb',
                 hoverBackgroundColor: '#1d4ed8',
@@ -383,12 +576,35 @@ function inicializarGrafico(dados) {
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            // Clicar em uma barra filtra a região (clicar de novo na mesma barra limpa o filtro)
+            onClick: (evento, elementos) => {
+                const filtroRegiao = document.getElementById('filtroRegiao');
+                if (!elementos.length || !filtroRegiao) return;
+                const regiao = labels[elementos[0].index];
+                filtroRegiao.value = filtroRegiao.value === regiao ? '' : regiao;
+                atualizarFiltroEstados();
+                atualizarFiltroRegioes();
+                processarEFiltarDados();
+            },
+            onHover: (evento, elementos) => {
+                if (evento.native && evento.native.target) evento.native.target.style.cursor = elementos.length ? 'pointer' : 'default';
+            },
             plugins: {
                 legend: { display: false },
-                tooltip: { backgroundColor: '#0f172a', padding: 10, cornerRadius: 8, titleFont: { family: 'Inter' }, bodyFont: { family: 'Inter' } }
+                tooltip: {
+                    backgroundColor: '#0f172a', padding: 10, cornerRadius: 8,
+                    titleFont: { family: 'Inter' }, bodyFont: { family: 'Inter' },
+                    callbacks: {
+                        label: item => {
+                            const total = totais[item.label] || 0;
+                            const pct = total ? Math.round((item.raw / total) * 100) : 0;
+                            return ` ${item.raw} ${item.raw === 1 ? 'polo visitado' : 'polos visitados'} de ${total} (${pct}%)`;
+                        }
+                    }
+                }
             },
             scales: {
-                y: { beginAtZero: true, border: { display: false }, grid: { color: '#eef1f6' }, ticks: { color: '#64748b', font: { family: 'Inter' } } },
+                y: { beginAtZero: true, border: { display: false }, grid: { color: '#eef1f6' }, ticks: { color: '#64748b', font: { family: 'Inter' }, precision: 0 } },
                 x: { border: { display: false }, grid: { display: false }, ticks: { color: '#0f172a', font: { family: 'Inter', weight: '600' } } }
             }
         }
@@ -429,7 +645,7 @@ function criarLegendaMapa(maximo) {
 
     legenda.onAdd = () => {
         const div = L.DomUtil.create('div', 'map-legend');
-        let html = '<strong>Polos por estado</strong>';
+        let html = '<strong>Polos visitados</strong>';
 
         const n = ESCALA_CORES_MAPA.length;
         for (let i = 0; i < n; i++) {
@@ -439,7 +655,7 @@ function criarLegendaMapa(maximo) {
             const rotulo = de === ate ? `${de}` : `${de} – ${ate}`;
             html += `<div><i style="background:${ESCALA_CORES_MAPA[i]}"></i>${rotulo}</div>`;
         }
-        html += `<div><i style="background:${COR_ESTADO_SEM_POLO}"></i>Sem polos</div>`;
+        html += `<div><i style="background:${COR_ESTADO_SEM_POLO}"></i>Sem visitas</div>`;
 
         div.innerHTML = html;
         return div;
@@ -448,7 +664,8 @@ function criarLegendaMapa(maximo) {
     return legenda;
 }
 
-function inicializarMapa(dados) {
+// dados: polos visitados por estado; totais: todos os polos do estado
+function inicializarMapa(dados, totais = {}) {
     const container = document.getElementById('mapaPolos');
     if (!container) return;
 
@@ -486,9 +703,10 @@ function inicializarMapa(dados) {
                 onEachFeature: (feature, layer) => {
                     const uf = feature.properties.sigla;
                     const total = dados[uf] || 0;
+                    const polosNoEstado = totais[uf] || 0;
 
                     layer.bindTooltip(
-                        `<strong>${feature.properties.name} (${uf})</strong><br>${total} ${total === 1 ? 'polo' : 'polos'}`,
+                        `<strong>${feature.properties.name} (${uf})</strong><br>${total} ${total === 1 ? 'polo visitado' : 'polos visitados'} de ${polosNoEstado}`,
                         { sticky: true, className: 'map-tooltip' }
                     );
 
@@ -501,7 +719,7 @@ function inicializarMapa(dados) {
                         // Clicar em um estado com polos aplica o filtro de Estado
                         click: () => {
                             const filtroEstado = document.getElementById('filtroEstado');
-                            if (!filtroEstado || !total) return;
+                            if (!filtroEstado || !polosNoEstado) return;
                             filtroEstado.value = filtroEstado.value === uf ? '' : uf;
                             atualizarFiltroRegioes();
                             processarEFiltarDados();
@@ -532,6 +750,13 @@ document.addEventListener('keydown', function(event) {
         // Reseta todos os seletores para a opção nula padrão
         if (filtroRegiao) filtroRegiao.value = "";
         if (filtroEstado) filtroEstado.value = "";
+
+        // O período volta para "Todo o período"
+        const filtroPeriodo = document.getElementById('filtroPeriodo');
+        if (filtroPeriodo) filtroPeriodo.value = 'todos';
+        ['periodoDe', 'periodoAte'].forEach(id => { const campo = document.getElementById(id); if (campo) campo.value = ''; });
+        const personalizado = document.getElementById('periodoPersonalizado');
+        if (personalizado) personalizado.hidden = true;
 
         // Redescreve as listas completas e limpa os gráficos
         atualizarFiltroRegioes();
