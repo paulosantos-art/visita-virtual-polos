@@ -12,6 +12,11 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Calendário do período personalizado (flatpickr, em português) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/l10n/pt.min.js"></script>
 </head>
 <body>
 
@@ -132,8 +137,18 @@
 
                     <!-- Aparece só quando o período é "Personalizado" -->
                     <div id="periodoPersonalizado" class="periodo-personalizado" hidden>
-                        <label>De <input type="date" id="periodoDe" class="filter-select"></label>
-                        <label>Até <input type="date" id="periodoAte" class="filter-select"></label>
+                        <label>De
+                            <span class="campo-data">
+                                <i class="fa-regular fa-calendar"></i>
+                                <input type="text" id="periodoDe" class="filter-select" placeholder="dd/mm/aaaa" autocomplete="off">
+                            </span>
+                        </label>
+                        <label>Até
+                            <span class="campo-data">
+                                <i class="fa-regular fa-calendar"></i>
+                                <input type="text" id="periodoAte" class="filter-select" placeholder="dd/mm/aaaa" autocomplete="off">
+                            </span>
+                        </label>
                     </div>
                 </div>
 

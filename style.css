@@ -1086,7 +1086,85 @@ input:checked + .slider:before { transform: translateX(18px); }
 .periodo-personalizado { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; width: 100%; }
 .periodo-personalizado[hidden] { display: none; }
 .periodo-personalizado label { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
-.periodo-personalizado .filter-select { width: auto; padding: 0 12px; background-image: none; cursor: text; }
+.periodo-personalizado .filter-select { width: 170px; padding: 0 12px 0 38px; background-image: none; cursor: pointer; font-family: inherit; }
+.periodo-personalizado .filter-select::placeholder { color: #94a3b8; text-transform: none; letter-spacing: 0; }
+
+/* Campo de data com ícone de calendário */
+.campo-data { position: relative; display: inline-flex; align-items: center; }
+.campo-data > i { position: absolute; left: 14px; color: var(--primary-color); font-size: 0.9rem; pointer-events: none; }
+
+/* Calendário (flatpickr) com o visual do site */
+.flatpickr-calendar {
+    width: 300px;
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+    font-family: var(--font-family);
+}
+.flatpickr-calendar.arrowTop::before,
+.flatpickr-calendar.arrowTop::after,
+.flatpickr-calendar.arrowBottom::before,
+.flatpickr-calendar.arrowBottom::after { display: none; }
+.flatpickr-calendar .flatpickr-innerContainer,
+.flatpickr-calendar .flatpickr-rContainer,
+.flatpickr-calendar .flatpickr-days,
+.flatpickr-calendar .dayContainer { width: 100%; min-width: 0; max-width: none; }
+
+.flatpickr-months { align-items: center; margin-bottom: 6px; }
+.flatpickr-months .flatpickr-month { height: 40px; color: var(--text-dark); fill: var(--text-dark); }
+.flatpickr-current-month { padding-top: 8px; font-size: 1rem; font-weight: 700; }
+.flatpickr-current-month span.cur-month { font-weight: 700; text-transform: capitalize; }
+.flatpickr-current-month span.cur-month:hover,
+.flatpickr-current-month input.cur-year:hover { background: transparent; }
+.flatpickr-current-month input.cur-year { font-weight: 600; color: var(--text-muted); }
+.flatpickr-months .flatpickr-prev-month,
+.flatpickr-months .flatpickr-next-month {
+    top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 8px;
+    color: var(--text-muted);
+    fill: var(--text-muted);
+}
+.flatpickr-months .flatpickr-prev-month { left: 10px; }
+.flatpickr-months .flatpickr-next-month { right: 10px; }
+.flatpickr-months .flatpickr-prev-month:hover,
+.flatpickr-months .flatpickr-next-month:hover { background-color: var(--primary-soft); }
+.flatpickr-months .flatpickr-prev-month:hover svg,
+.flatpickr-months .flatpickr-next-month:hover svg { fill: var(--primary-color); }
+
+span.flatpickr-weekday { color: var(--text-muted); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
+
+.flatpickr-day {
+    max-width: none;
+    height: 36px;
+    line-height: 36px;
+    margin: 1px 0;
+    border-radius: 9px;
+    color: var(--text-dark);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+.flatpickr-day:hover,
+.flatpickr-day:focus { border-color: transparent; background-color: var(--primary-soft); color: var(--primary-color); }
+.flatpickr-day.today { border-color: var(--primary-color); }
+.flatpickr-day.today:hover { background-color: var(--primary-soft); color: var(--primary-color); }
+.flatpickr-day.selected,
+.flatpickr-day.selected:hover,
+.flatpickr-day.selected:focus { border-color: var(--primary-color); background-color: var(--primary-color); color: #ffffff; font-weight: 700; }
+.flatpickr-day.prevMonthDay,
+.flatpickr-day.nextMonthDay { color: #cbd5e1; }
+.flatpickr-day.flatpickr-disabled,
+.flatpickr-day.flatpickr-disabled:hover { color: #e2e8f0; background: transparent; cursor: not-allowed; }
+
+@media (max-width: 480px) {
+    .flatpickr-calendar { width: calc(100vw - 32px); max-width: 320px; }
+}
 /* Polos Detalhados do Dashboard: nome do polo sempre completo (quebra linha se precisar) */
 .tabela-polos-visitados tbody td:first-child { max-width: none; white-space: normal; overflow: visible; }
 .resumo-periodo { margin: 0 0 10px; font-size: 0.85rem; color: var(--text-muted); }

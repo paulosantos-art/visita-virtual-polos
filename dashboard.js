@@ -227,10 +227,11 @@ function intervaloDoPeriodo() {
         case '3m': inicio = new Date(agora.getFullYear(), agora.getMonth() - 3, agora.getDate()); break;
         case 'ano': inicio = new Date(agora.getFullYear(), 0, 1); break;
         case 'personalizado': {
-            const de = document.getElementById('periodoDe')?.value;
-            const ate = document.getElementById('periodoAte')?.value;
-            if (de) inicio = new Date(`${de}T00:00:00`);
-            if (ate) fim = new Date(new Date(`${ate}T00:00:00`).getTime() + DIA_MS);
+            // Os campos ficam no formato brasileiro dd/mm/aaaa
+            const de = lerDataHoraBR(document.getElementById('periodoDe')?.value);
+            const ate = lerDataHoraBR(document.getElementById('periodoAte')?.value);
+            if (de) inicio = new Date(de.getFullYear(), de.getMonth(), de.getDate());
+            if (ate) fim = new Date(ate.getFullYear(), ate.getMonth(), ate.getDate() + 1);
             break;
         }
     }
@@ -279,6 +280,45 @@ function configurarOuvintesFiltros() {
     ['periodoDe', 'periodoAte'].forEach(id => {
         document.getElementById(id)?.addEventListener('change', processarEFiltarDados);
     });
+
+    configurarCalendariosPeriodo();
+}
+
+// Calendários do período personalizado: em português, com o visual do site (flatpickr).
+// "De" não passa do "Até" e vice-versa; nenhuma data depois de hoje.
+let calendarioDe = null;
+let calendarioAte = null;
+
+function configurarCalendariosPeriodo() {
+    if (typeof flatpickr === 'undefined') return; // sem a biblioteca, dá para digitar dd/mm/aaaa
+    const opcoes = {
+        locale: (flatpickr.l10ns && flatpickr.l10ns.pt) ? 'pt' : 'default',
+        dateFormat: 'd/m/Y',
+        allowInput: true,
+        disableMobile: true, // usa este calendário também no celular, em vez do nativo
+        maxDate: 'today',
+        monthSelectorType: 'static',
+        position: 'below'
+    };
+
+    calendarioDe = flatpickr('#periodoDe', {
+        ...opcoes,
+        onChange: ([data]) => {
+            if (calendarioAte) calendarioAte.set('minDate', data || null);
+            processarEFiltarDados();
+        }
+    });
+    calendarioAte = flatpickr('#periodoAte', {
+        ...opcoes,
+        onChange: ([data]) => {
+            if (calendarioDe) calendarioDe.set('maxDate', data || 'today');
+            processarEFiltarDados();
+        }
+    });
+}
+
+function calendarioAberto() {
+    return [calendarioDe, calendarioAte].some(c => c && c.isOpen);
 }
 
 
@@ -743,7 +783,12 @@ function inicializarMapa(dados, totais = {}) {
 // ==========================================
 document.addEventListener('keydown', function(event) {
     if (event.key === 'Escape' || event.key === 'Esc') {
-        
+        // Com o calendário aberto, o ESC só fecha o calendário
+        if (calendarioAberto()) {
+            [calendarioDe, calendarioAte].forEach(c => c && c.close());
+            return;
+        }
+
         const filtroRegiao = document.getElementById('filtroRegiao');
         const filtroEstado = document.getElementById('filtroEstado');
 
@@ -755,6 +800,8 @@ document.addEventListener('keydown', function(event) {
         const filtroPeriodo = document.getElementById('filtroPeriodo');
         if (filtroPeriodo) filtroPeriodo.value = 'todos';
         ['periodoDe', 'periodoAte'].forEach(id => { const campo = document.getElementById(id); if (campo) campo.value = ''; });
+        if (calendarioDe) { calendarioDe.clear(false); calendarioDe.set('maxDate', 'today'); }
+        if (calendarioAte) { calendarioAte.clear(false); calendarioAte.set('minDate', null); }
         const personalizado = document.getElementById('periodoPersonalizado');
         if (personalizado) personalizado.hidden = true;
 
