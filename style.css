@@ -1524,6 +1524,89 @@ body.previa-aberta { overflow: hidden; }
 
 .btn-fechar-previa:hover { background-color: var(--bg-subtle); color: var(--text-dark); }
 
+/* Botão de voltar da prévia para a escolha do relatório */
+.btn-voltar-escolha {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background-color: #ffffff;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.btn-voltar-escolha:hover { background-color: var(--bg-subtle); color: var(--text-dark); }
+
+/* Tela de escolha do tipo de relatório */
+.relatorio-modal.escolha-relatorio { max-width: 620px; height: auto; }
+.escolha-lista { display: flex; flex-direction: column; gap: 10px; padding: 20px; overflow: auto; }
+
+.opcao-relatorio {
+    --cor-opcao: #2563eb;
+    --fundo-opcao: #e0ecff;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 14px 16px;
+    border: 1px solid var(--border-color);
+    border-left: 5px solid var(--cor-opcao);
+    border-radius: 12px;
+    background-color: #ffffff;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.opcao-relatorio:hover:not(:disabled) { border-color: var(--cor-opcao); background-color: var(--bg-subtle); transform: translateY(-1px); box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08); }
+.opcao-relatorio:focus-visible { outline: 2px solid var(--cor-opcao); outline-offset: 2px; }
+.opcao-relatorio:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.opcao-relatorio.op-conf { --cor-opcao: #059669; --fundo-opcao: #d1fae5; }
+.opcao-relatorio.op-adeq { --cor-opcao: #d97706; --fundo-opcao: #fef3c7; }
+.opcao-relatorio.op-sem { --cor-opcao: #dc2626; --fundo-opcao: #fee2e2; }
+.opcao-relatorio.op-pend { --cor-opcao: #64748b; --fundo-opcao: #f1f5f9; }
+
+.opcao-icone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background-color: var(--fundo-opcao);
+    color: var(--cor-opcao);
+    font-size: 1.1rem;
+}
+
+.opcao-texto { flex: 1; min-width: 0; }
+.opcao-texto strong { display: block; font-size: 0.95rem; color: var(--text-dark); }
+.opcao-texto small { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--text-muted); }
+
+.opcao-qtd {
+    flex-shrink: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: var(--fundo-opcao);
+    color: var(--cor-opcao);
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+    .escolha-lista { padding: 14px; }
+    .opcao-relatorio { flex-wrap: wrap; gap: 10px 12px; }
+    .opcao-qtd { margin-left: 54px; }
+}
+
 .relatorio-scroll { flex: 1; overflow: auto; padding: 24px; }
 
 /* Folha no tamanho de um A4 (794px = 210mm) para a prévia bater com o PDF */
@@ -1585,6 +1668,49 @@ body.previa-aberta { overflow: hidden; }
 .relatorio-doc .atencao-bloco ul { margin: 0; padding-left: 18px; line-height: 1.55; }
 .relatorio-doc .chip-ausente { display: inline-block; margin: 0 6px 6px 0; padding: 3px 10px; border-radius: 999px; background-color: #fee2e2; color: #b91c1c; font-size: 0.76rem; font-weight: 600; }
 .relatorio-doc .tag-prioridade { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background-color: #fef3c7; color: #b45309; font-style: normal; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; vertical-align: 2px; }
+
+/* Novo marco regulatório: Em conformidade (verde), Adequação (âmbar), Sem infra (vermelho), Não avaliado (cinza) */
+.relatorio-doc .criterios { margin-bottom: 26px; padding: 14px 18px; border: 1px solid #bfdbfe; border-radius: 8px; background-color: #eff6ff; font-size: 0.84rem; }
+.relatorio-doc .criterios > strong { color: #1e3a8a; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.relatorio-doc .criterios p { margin: 6px 0 8px; color: #334155; }
+.relatorio-doc .criterios ul { margin: 0; padding: 0; list-style: none; line-height: 1.7; }
+.relatorio-doc .ponto { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; vertical-align: 0; }
+.relatorio-doc .ponto.conf { background-color: #10b981; }
+.relatorio-doc .ponto.adeq { background-color: #f59e0b; }
+.relatorio-doc .ponto.sem { background-color: #ef4444; }
+.relatorio-doc .ponto.na { background-color: #94a3b8; }
+
+.relatorio-doc td.num-conf { color: #059669; font-weight: 700; }
+.relatorio-doc td.num-adeq { color: #d97706; font-weight: 700; }
+.relatorio-doc td.num-sem { color: #dc2626; font-weight: 700; }
+.relatorio-doc td.num-pend { color: #d97706; font-weight: 700; }
+
+.relatorio-doc .estado-pendentes { margin-bottom: 14px; }
+.relatorio-doc .estado-pendentes > strong { display: block; margin-bottom: 4px; font-size: 0.88rem; color: #334155; }
+.relatorio-doc .estado-pendentes > strong span { color: #64748b; font-weight: 400; }
+.relatorio-doc .lista-polos.duas-colunas { columns: 2; column-gap: 28px; }
+
+.relatorio-doc .pontos-gerais { margin: 0 0 32px; padding-left: 18px; font-size: 0.85rem; line-height: 1.6; }
+.relatorio-doc .pontos-gerais li { margin-bottom: 8px; }
+
+.relatorio-doc .kpi.conf span { color: #059669; }
+.relatorio-doc .kpi.adeq span { color: #d97706; }
+.relatorio-doc .kpi.sem span { color: #dc2626; }
+.relatorio-doc .barra-marco { display: flex; height: 10px; margin-top: 12px; overflow: hidden; border-radius: 5px; background-color: #e2e8f0; }
+.relatorio-doc .barra-marco .conf { background-color: #10b981; }
+.relatorio-doc .barra-marco .adeq { background-color: #f59e0b; }
+.relatorio-doc .barra-marco .sem { background-color: #ef4444; }
+
+.relatorio-doc h3.conf { color: #059669; }
+.relatorio-doc h3.adeq { color: #d97706; }
+.relatorio-doc h3.sem { color: #dc2626; }
+.relatorio-doc h3.na { color: #64748b; }
+
+.relatorio-doc .atencao.marco-sem { border-color: #fecaca; border-left-color: #ef4444; background-color: #fef2f2; }
+.relatorio-doc .atencao.marco-sem .tag-prioridade { background-color: #fee2e2; color: #b91c1c; }
+.relatorio-doc .chip-ausente small,
+.relatorio-doc .chip-tema small { font-weight: 400; opacity: 0.8; }
+.relatorio-doc .chip-tema { display: inline-block; margin: 0 6px 6px 0; padding: 3px 10px; border-radius: 999px; background-color: #e0e7ff; color: #3730a3; font-size: 0.76rem; font-weight: 600; }
 
 @media (max-width: 768px) {
     .relatorio-overlay { padding: 0; }
